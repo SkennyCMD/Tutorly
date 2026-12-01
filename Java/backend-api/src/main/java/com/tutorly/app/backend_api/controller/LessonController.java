@@ -203,7 +203,15 @@ public class LessonController {
                 log.warn("Student not found with ID: {}", lessonDTO.getStudentId());
                 return ResponseEntity.badRequest().body("Student not found with ID: " + lessonDTO.getStudentId());
             }
-            
+
+            // Reject an exact duplicate (same tutor, student, start and end time) -
+            // description is intentionally not part of the comparison.
+            if (lessonService.isDuplicateLesson(lessonDTO.getTutorId(), lessonDTO.getStudentId(), lessonDTO.getStartTime(), lessonDTO.getEndTime())) {
+                log.warn("Duplicate lesson rejected for tutor {} and student {} at {}-{}", lessonDTO.getTutorId(), lessonDTO.getStudentId(), lessonDTO.getStartTime(), lessonDTO.getEndTime());
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body("A lesson already exists for this tutor, student and time slot");
+            }
+
             // Create lesson entity
             Lesson lesson = new Lesson();
             lesson.setDescription(lessonDTO.getDescription());
@@ -269,6 +277,15 @@ public class LessonController {
         }
         if (student.isEmpty()) {
             return ResponseEntity.badRequest().body("Student not found with ID: " + dto.getStudentId());
+        }
+
+        // Reject an exact duplicate (same tutor, student, start and end time) -
+        // description is intentionally not part of the comparison. The lesson being
+        // updated is excluded so it doesn't collide with itself.
+        if (lessonService.isDuplicateLesson(dto.getTutorId(), dto.getStudentId(), dto.getStartTime(), dto.getEndTime(), id)) {
+            log.warn("Duplicate lesson rejected on update for tutor {} and student {} at {}-{}", dto.getTutorId(), dto.getStudentId(), dto.getStartTime(), dto.getEndTime());
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body("A lesson already exists for this tutor, student and time slot");
         }
 
         Lesson lesson = existingLesson.get();

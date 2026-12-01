@@ -122,4 +122,22 @@ class LessonServiceTest {
 
         verify(lessonRepository).deleteById(5L);
     }
+
+    @Test
+    void isDuplicateLesson_delegatesToRepository() {
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 9, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(lessonRepository.existsByTutor_IdAndStudent_IdAndStartTimeAndEndTime(3L, 7L, start, end)).thenReturn(true);
+
+        assertThat(lessonService.isDuplicateLesson(3L, 7L, start, end)).isTrue();
+    }
+
+    @Test
+    void isDuplicateLessonExcludingId_delegatesToRepository() {
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 9, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(lessonRepository.existsByTutor_IdAndStudent_IdAndStartTimeAndEndTimeAndIdNot(3L, 7L, start, end, 42L)).thenReturn(false);
+
+        assertThat(lessonService.isDuplicateLesson(3L, 7L, start, end, 42L)).isFalse();
+    }
 }

@@ -204,6 +204,27 @@ class LessonControllerTest {
     }
 
     @Test
+    void createLesson_duplicateLesson_returns409() throws Exception {
+        when(tutorService.getUserById(1L)).thenReturn(Optional.of(tutor()));
+        when(studentService.getStudentById(2L)).thenReturn(Optional.of(student()));
+
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 9, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(lessonService.isDuplicateLesson(1L, 2L, start, end)).thenReturn(true);
+
+        LessonCreateDTO dto = new LessonCreateDTO("Algebra", start, end, 1L, 2L);
+
+        mockMvc.perform(post("/api/lessons")
+                        .header(API_KEY_HEADER, API_KEY_VALUE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isConflict());
+
+        verify(lessonService, never()).saveLesson(any());
+        verify(packService, never()).assignLessonToPack(any(), any());
+    }
+
+    @Test
     void updateLesson_lessonNotFound_returns404() throws Exception {
         when(lessonService.getLessonById(99L)).thenReturn(Optional.empty());
 
@@ -214,6 +235,29 @@ class LessonControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updateLesson_duplicateLesson_returns409() throws Exception {
+        Lesson existing = new Lesson("Old desc", LocalDateTime.now(), LocalDateTime.now().plusHours(1), tutor(), student());
+        existing.setId(10L);
+        when(lessonService.getLessonById(10L)).thenReturn(Optional.of(existing));
+        when(tutorService.getUserById(1L)).thenReturn(Optional.of(tutor()));
+        when(studentService.getStudentById(2L)).thenReturn(Optional.of(student()));
+
+        LocalDateTime start = LocalDateTime.of(2026, 9, 1, 9, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 9, 1, 10, 0);
+        when(lessonService.isDuplicateLesson(1L, 2L, start, end, 10L)).thenReturn(true);
+
+        LessonCreateDTO dto = new LessonCreateDTO("New desc", start, end, 1L, 2L);
+
+        mockMvc.perform(put("/api/lessons/10")
+                        .header(API_KEY_HEADER, API_KEY_VALUE)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isConflict());
+
+        verify(lessonService, never()).saveLesson(any());
     }
 
     @Test

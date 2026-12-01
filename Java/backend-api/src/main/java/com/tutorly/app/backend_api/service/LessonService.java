@@ -140,4 +140,32 @@ public class LessonService {
     public void deleteLesson(Long id) {
         lessonRepository.deleteById(id);
     }
+
+    /**
+     * Check whether a lesson already exists for this exact tutor/student/time slot
+     *
+     * @param tutorId The ID of the tutor
+     * @param studentId The ID of the student
+     * @param startTime The lesson's start time
+     * @param endTime The lesson's end time
+     * @return true if a matching lesson already exists
+     */
+    public boolean isDuplicateLesson(Long tutorId, Long studentId, LocalDateTime startTime, LocalDateTime endTime) {
+        return lessonRepository.existsByTutor_IdAndStudent_IdAndStartTimeAndEndTime(tutorId, studentId, startTime, endTime);
+    }
+
+    /**
+     * Same duplicate check as {@link #isDuplicateLesson(Long, Long, LocalDateTime, LocalDateTime)},
+     * but excluding one lesson by ID - used when updating a lesson so it doesn't collide with itself.
+     *
+     * @param tutorId The ID of the tutor
+     * @param studentId The ID of the student
+     * @param startTime The lesson's start time
+     * @param endTime The lesson's end time
+     * @param excludedLessonId The ID of the lesson being updated, excluded from the match
+     * @return true if a matching lesson (other than excludedLessonId) already exists
+     */
+    public boolean isDuplicateLesson(Long tutorId, Long studentId, LocalDateTime startTime, LocalDateTime endTime, Long excludedLessonId) {
+        return lessonRepository.existsByTutor_IdAndStudent_IdAndStartTimeAndEndTimeAndIdNot(tutorId, studentId, startTime, endTime, excludedLessonId);
+    }
 }

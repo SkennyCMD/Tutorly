@@ -88,4 +88,32 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
      * @return List of pack-less lessons for the student starting at or after the given time
      */
     List<Lesson> findByStudent_IdAndPackIsNullAndStartTimeGreaterThanEqual(Long studentId, LocalDateTime start);
+
+    /**
+     * Check whether a lesson already exists for this exact tutor/student/time slot
+     *
+     * Used to reject duplicate lesson creation - two lessons with the same tutor,
+     * student, start time and end time are considered the same lesson regardless
+     * of description.
+     *
+     * @param tutorId The ID of the tutor
+     * @param studentId The ID of the student
+     * @param startTime The lesson's start time
+     * @param endTime The lesson's end time
+     * @return true if a matching lesson already exists
+     */
+    boolean existsByTutor_IdAndStudent_IdAndStartTimeAndEndTime(Long tutorId, Long studentId, LocalDateTime startTime, LocalDateTime endTime);
+
+    /**
+     * Same duplicate check as {@link #existsByTutor_IdAndStudent_IdAndStartTimeAndEndTime}, but
+     * excluding one lesson by ID - used when updating a lesson so it doesn't collide with itself.
+     *
+     * @param tutorId The ID of the tutor
+     * @param studentId The ID of the student
+     * @param startTime The lesson's start time
+     * @param endTime The lesson's end time
+     * @param excludedId The ID of the lesson being updated, excluded from the match
+     * @return true if a matching lesson (other than excludedId) already exists
+     */
+    boolean existsByTutor_IdAndStudent_IdAndStartTimeAndEndTimeAndIdNot(Long tutorId, Long studentId, LocalDateTime startTime, LocalDateTime endTime, Long excludedId);
 }
