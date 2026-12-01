@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.2] - 2026-12-01
+
+### Added
+- **Lessons**: `POST /api/lessons` and `PUT /api/lessons/{id}` now reject an exact duplicate - same tutor, student, start time and end time (description is intentionally not part of the comparison) - with `409 Conflict` instead of silently creating/saving a second identical lesson. The check is purely additive at the Java layer (`LessonRepository`/`LessonService`/`LessonController`); the request/response shape of both endpoints is unchanged, so no Node.js or frontend changes were needed - the Node proxy already passes through any non-200/201 status code, and the lesson modal already surfaces `error` messages from a failed request via `alert`.
+
+---
+
 ## [3.0.1] - 2026-11-25
 
 ### Fixed

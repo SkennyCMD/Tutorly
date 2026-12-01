@@ -1113,6 +1113,8 @@ A `Pack` is a prepaid block of tutoring hours purchased for a student. `PackCont
 
 `PUT /lessons/{id}` re-runs the exact same pack-assignment/splitting logic, since editing a lesson's student or duration can change which pack (if any) it should draw from. The lesson is first detached from its current pack and saved (`pack = null`) - otherwise `getUsedHours` would still count its pre-edit duration against that pack's remaining hours - then re-evaluated via `findActivePackWithAvailableHours`/`assignLessonToPack` using the updated values, splitting again if the new duration overflows the pack it lands in.
 
+**Duplicate rejection (since 3.0.2):** both `POST /lessons` and `PUT /lessons/{id}` reject an exact duplicate - same `tutorId`, `studentId`, `startTime` and `endTime` - with `409 Conflict`; `description` is intentionally excluded from the comparison. `LessonController` checks this via `LessonService.isDuplicateLesson(...)` (backed by `LessonRepository.existsByTutor_IdAndStudent_IdAndStartTimeAndEndTime[AndIdNot]`) right after validating the tutor/student exist, before any pack-assignment logic runs. On update, the lesson's own ID is excluded from the match so it doesn't collide with itself.
+
 ---
 
 ### Prenotations
