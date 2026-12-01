@@ -1,16 +1,22 @@
 <!-- Full-width push-notification opt-in row, styled like theme-toggle-mobile.ejs.
      Included from both settings-menu.ejs (desktop dropdown) and
      settings-menu-mobile.ejs (mobile sidebar accordion) - see push.js for the
-     shared [data-push-subscribed] state/hidden-until-supported behavior. -->
+     shared [data-push-subscribed] state/hidden-until-supported behavior.
+     Icon + status pill both flip together off [data-push-subscribed] (see
+     theme.css): plain teal bell + "On" pill when subscribed, muted
+     slashed bell + "Off" pill otherwise - so the current state reads at a
+     glance instead of only being implied by the icon alone. -->
 <button type="button" class="push-toggle w-full flex items-center gap-3 px-4 py-3 rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors" hidden>
-    <svg class="icon-bell w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg class="icon-bell w-5 h-5 text-primary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
     </svg>
-    <svg class="icon-bell-off w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg class="icon-bell-off w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
             d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4l16 16" />
     </svg>
-    <span><%= t('common.notifications') %></span>
+    <span class="flex-1 text-left"><%= t('common.notifications') %></span>
+    <span class="push-status-on text-xs font-medium bg-primary/20 text-primary px-2 py-0.5 rounded-full shrink-0"><%= t('common.notificationsOn') %></span>
+    <span class="push-status-off text-xs font-medium bg-muted text-muted-foreground px-2 py-0.5 rounded-full shrink-0"><%= t('common.notificationsOff') %></span>
 </button>

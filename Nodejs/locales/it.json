@@ -18,6 +18,8 @@
     "notifications": "Notifiche",
     "notificationsEnable": "Attiva notifiche",
     "notificationsDisable": "Disattiva notifiche",
+    "notificationsOn": "Attive",
+    "notificationsOff": "Disattivate",
     "notificationsBlocked": "Le notifiche sono bloccate - riattivale dalle impostazioni del browser.",
     "cancel": "Annulla",
     "update": "Aggiorna",

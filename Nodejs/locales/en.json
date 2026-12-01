@@ -18,6 +18,8 @@
     "notifications": "Notifications",
     "notificationsEnable": "Enable notifications",
     "notificationsDisable": "Disable notifications",
+    "notificationsOn": "On",
+    "notificationsOff": "Off",
     "notificationsBlocked": "Notifications are blocked - re-enable them in your browser settings.",
     "cancel": "Cancel",
     "update": "Update",

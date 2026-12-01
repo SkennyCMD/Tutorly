@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **Lessons**: `POST /api/lessons` and `PUT /api/lessons/{id}` now reject an exact duplicate - same tutor, student, start time and end time (description is intentionally not part of the comparison) - with `409 Conflict` instead of silently creating/saving a second identical lesson. The check is purely additive at the Java layer (`LessonRepository`/`LessonService`/`LessonController`); the request/response shape of both endpoints is unchanged, so no Node.js or frontend changes were needed - the Node proxy already passes through any non-200/201 status code, and the lesson modal already surfaces `error` messages from a failed request via `alert`.
 
+### Fixed
+- **Notifications toggle**: the bell icon in the Settings menu (desktop and mobile, every page that has one) had its on/off state backwards - the slashed "off" bell showed while push notifications were actually subscribed/active, and the plain bell showed while they were off, making the real state ambiguous at a glance. Swapped the `[data-push-subscribed]` CSS rules so the plain, primary-colored bell now shows when active and the muted, slashed bell shows when inactive, and added a text "On"/"Off" pill next to the label so the state doesn't rely on reading the icon alone. Fixed once in `public/css/theme.css`/`views/partials/push-toggle-mobile.ejs` - both are shared by every page via `settings-menu.ejs`/`settings-menu-mobile.ejs`, so the fix applies everywhere without per-page changes.
+
 ---
 
 ## [3.0.1] - 2026-11-25

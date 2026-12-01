@@ -183,20 +183,36 @@ body {
     display: none;
 }
 
-/* Bell/bell-off icon swap for .push-toggle buttons (partials/push-toggle-mobile.ejs,
-   included in the settings gear menu on every page that has one). Default
-   (not subscribed): show bell. Driven by [data-push-subscribed] on <html> -
-   same pattern as [data-theme] for the theme toggle - so every toggle
-   instance across every page stays in sync, set once by push.js after it
-   confirms the current subscription state. */
-.push-toggle .icon-bell-off {
+/* Bell/bell-off icon swap (+ "On"/"Off" status pill swap) for .push-toggle
+   buttons (partials/push-toggle-mobile.ejs, included in the settings gear
+   menu on every page that has one). Default (not subscribed): muted,
+   slashed bell + "Off" pill. Subscribed: plain teal bell (.text-primary,
+   set in the partial) + "On" pill - previously the icon swap ran backwards
+   (the slashed bell showed while notifications were actually ON), which
+   made the real state ambiguous at a glance. Driven by
+   [data-push-subscribed] on <html> - same pattern as [data-theme] for the
+   theme toggle - so every toggle instance across every page stays in sync,
+   set once by push.js after it confirms the current subscription state. */
+.push-toggle .icon-bell {
+    display: none;
+}
+
+.push-toggle .push-status-on {
     display: none;
 }
 
 :root[data-push-subscribed="true"] .push-toggle .icon-bell {
-    display: none;
+    display: block;
 }
 
 :root[data-push-subscribed="true"] .push-toggle .icon-bell-off {
-    display: block;
+    display: none;
+}
+
+:root[data-push-subscribed="true"] .push-toggle .push-status-on {
+    display: inline-flex;
+}
+
+:root[data-push-subscribed="true"] .push-toggle .push-status-off {
+    display: none;
 }
