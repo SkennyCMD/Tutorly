@@ -311,6 +311,22 @@ Including the `DEFAULT` in the same statement backfills every existing row with 
 
 ---
 
+### Manual SQL: widen `dashboard_note.content`, `ticket.content`/`ticket.comment` to `TEXT`
+
+**⚠️ Not a checked-in script, and only needed if `ddl-auto=update` created these tables for you.** `DashboardNote.content` and `Ticket.content`/`Ticket.comment` were declared with no `columnDefinition`, so when Hibernate maps a plain `String` field it defaults to `VARCHAR(255)`. `Database/init.sql` has always declared all three as `TEXT` (unlimited), so a database bootstrapped from it was never affected - but `dashboard_note`/`ticket` are new tables (added in 3.0.0), and `ddl-auto=update` *can* create a missing table from the entity mapping (unlike adding a column to an existing one, which has its own sharp edges - see `pack.checked` above). On a database where either table got created this way instead of via `init.sql`, the column ended up as `VARCHAR(255)` - any dashboard note or ticket message/comment over 255 characters then fails to insert with a Postgres `value too long for type character varying(255)` error, caught by `GlobalExceptionHandler`'s catch-all and surfaced as a generic `500 Internal Server Error` with no hint of the real cause. Found via a production report: publishing a ~290-character dashboard note failed outright.
+
+**What to run** (idempotent - a no-op if a column is already `TEXT`):
+```sql
+ALTER TABLE dashboard_note ALTER COLUMN content TYPE TEXT;
+ALTER TABLE ticket ALTER COLUMN content TYPE TEXT;
+ALTER TABLE ticket ALTER COLUMN comment TYPE TEXT;
+```
+No application restart needed afterward, and no backfill step - widening a column's type doesn't touch existing rows.
+
+**If you're setting up a fresh database:** not needed - `Database/init.sql` already declares all three as `TEXT`. Also fixed at the entity level (`columnDefinition = "TEXT"` added to all three fields), so a database where `ddl-auto=update` creates these tables for the first time from now on will get it right too.
+
+---
+
 ## Creating New Migrations
 
 When creating a new migration script:

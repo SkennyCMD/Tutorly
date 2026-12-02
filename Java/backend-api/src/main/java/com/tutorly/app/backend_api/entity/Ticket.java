@@ -39,7 +39,7 @@ public class Ticket {
     /**
      * The ticket body as submitted by the user.
      */
-    @Column(name = "content", nullable = false)
+    @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
 
     /**
@@ -63,7 +63,7 @@ public class Ticket {
     /**
      * The admin's resolution comment, if any. Only meaningful once closed.
      */
-    @Column(name = "comment")
+    @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;
 
     /**

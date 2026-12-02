@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.0.3] - 2026-12-02
+
+### Fixed
+- **Database**: `dashboard_note.content` and `ticket.content`/`ticket.comment` had no `columnDefinition`, so Hibernate defaulted them to `VARCHAR(255)` whenever `ddl-auto=update` created either table from scratch (both are new in 3.0.0) instead of via `Database/init.sql`, which has always declared them `TEXT`. Any note or ticket message/comment over 255 characters then failed to insert with a Postgres `value too long for type character varying(255)` error, swallowed by `GlobalExceptionHandler`'s catch-all into a generic `500 Internal Server Error` with no hint of the real cause - found via a production report: publishing a ~290-character dashboard note failed outright. Added `columnDefinition = "TEXT"` to all three fields, and documented the manual `ALTER TABLE ... ALTER COLUMN ... TYPE TEXT` needed to fix a database where either table was already created the wrong way. See [06_Database_Migrations.md - Manual SQL: widen `dashboard_note.content`, `ticket.content`/`ticket.comment` to `TEXT`](06_Database_Migrations.md#manual-sql-widen-dashboard_notecontent-ticketcontentticketcomment-to-text).
+
+---
+
 ## [3.0.2] - 2026-12-01
 
 ### Added
