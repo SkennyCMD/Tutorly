@@ -2163,6 +2163,24 @@ function assignToMyself() {
 }
 
 /**
+ * Tick (or untick) every tutor checkbox in the note form at once, following
+ * the "Assign to all tutors" checkbox's own state - STAFF only, see
+ * calendar.ejs (the checkbox itself is only rendered for STAFF, and
+ * updateAssigneesContainer() only lists every tutor, rather than just the
+ * current user, for STAFF too).
+ *
+ * Helper function for note modal.
+ */
+function toggleAssignAllTutors() {
+  const selectAll = document.getElementById('noteAssignAllTutors');
+  if (!selectAll) return;
+
+  document.querySelectorAll('input[name="assignees"]').forEach((checkbox) => {
+    checkbox.checked = selectAll.checked;
+  });
+}
+
+/**
  * Handle lesson (prenotation) creation form submission.
  * 
  * Validates student selection and times.

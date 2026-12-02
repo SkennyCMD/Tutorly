@@ -128,6 +128,7 @@
     "repeatUntil": "Ripeti Fino A",
     "noteDescriptionPlaceholder": "Inserisci descrizione nota...",
     "noteRangeHint": "Usa la stessa data per una nota di un solo giorno, oppure un intervallo per creare un'unica nota continua su più giorni.",
+    "assignAllTutors": "Assegna a tutti i tutor",
     "clickToAddAsLesson": "Clicca per aggiungerla come lezione",
     "clickToEditLesson": "Clicca per modificare questa lezione",
     "exceptionPresence": "Presenza",

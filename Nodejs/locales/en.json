@@ -128,6 +128,7 @@
     "repeatUntil": "Repeat Until",
     "noteDescriptionPlaceholder": "Enter note description...",
     "noteRangeHint": "Use the same date for a single-day note, or a range to create one continuous note spanning multiple days.",
+    "assignAllTutors": "Assign to all tutors",
     "clickToAddAsLesson": "Click to add this as a lesson",
     "clickToEditLesson": "Click to edit this lesson",
     "exceptionPresence": "Presence",
