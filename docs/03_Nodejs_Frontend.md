@@ -1476,6 +1476,9 @@ Standard Web Push (a VAPID keypair), not Firebase Cloud Messaging. Notifies a `G
 **Message formats (creation-time triggers):**
 - Prenotation created: title `New Prenotation Assigned by <username>`, body `For: <student>` / `At: <DD/MM/YYYY HH:MM>` (formatted by `formatNotificationDateTime()` in `src/index.js`). Sent to the assigned tutor and, identically, to the student's linked GUEST if any - both built from a single student lookup, not two.
 - Calendar note created: title `New Note Assigned by <username>`, body is the note's own description. Sent to every assigned tutor except the creator.
+- Dashboard note published (since 3.1.0): title `New Dashboard Note by <admin username>`, body is the note's content run through `stripMarkdown()` (see below). Sent to every recipient in `see_dashboard_note` - every active STAFF/GENERIC user at publication time, per `DashboardNoteService.createNote`.
+
+**Markdown-to-plain-text (`stripMarkdown()` in `pushService.js`, since 3.1.0):** a dashboard note's `content` is Markdown, and can contain raw HTML (`marked` passes it through) - but a push notification only ever renders plain text, so sending the raw source as-is showed the literal syntax (`#`, `**bold**`, `<br>`, ...) instead of formatted text. `stripMarkdown()` renders it to HTML with the same `marked` parser the client uses, strips every tag, and decodes the resulting entities, before `truncateBody()` (above) applies its own length cap.
 
 **Daily reminders:** the app's first scheduled/recurring job. `server_utilities/reminderScheduler.js` uses `node-cron` to fire once a day at a configurable local time, sending a push for every prenotation/calendar note whose `startTime` falls on that same day.
 - Self-initializes at require-time (one `require('../server_utilities/reminderScheduler')` in `src/index.js`, same convention `pushService.js` already uses for VAPID setup) - no explicit "start" call needed.
