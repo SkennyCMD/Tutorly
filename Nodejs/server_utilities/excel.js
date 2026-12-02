@@ -80,6 +80,21 @@ const monthNames = {
     12: 'december'
 };
 
+/**
+ * Row highlight colors for overlapping lessons.
+ * - Yellow: in the students report, any "concomitanza" (the student was
+ *   in two lessons at once). In the tutor report, a lesson entirely
+ *   contained inside a longer, different one (classifyOverlaps: 'full').
+ * - Orange: in the tutor report, two lessons with the exact same start
+ *   and end time - genuinely "in contemporanea" (classifyOverlaps:
+ *   'simultaneous').
+ * - Green: in the tutor report, the longer lesson in an asymmetric pair -
+ *   only part of its own duration is covered (classifyOverlaps: 'partial').
+ */
+const OVERLAP_YELLOW_COLOR = 'FFFFF59D';
+const OVERLAP_ORANGE_COLOR = 'FFFFCC80';
+const OVERLAP_GREEN_COLOR = 'FFA5D6A7';
+
 
 // Monthly Lessons Report
 
@@ -208,9 +223,18 @@ async function generateLessonsExcel(lessons, fetchStudentData, fetchTutorData, m
  * // Workbook will have one sheet per student
  */
 async function generateStudentsLessonsExcel(lessons, fetchStudentData, fetchTutorData, monthNum, year) {
+    // Flag, across the whole month's lessons (not just one student's own),
+    // any lesson that's simultaneous with another sharing the same student
+    // (double-booked across tutors) or the same tutor (the tutor teaching
+    // two different students at once) - see flagRelatedOverlaps. Computed
+    // up front, index-aligned with the raw `lessons` array, then looked up
+    // by id below since grouping by student reorders things.
+    const overlapFlags = flagRelatedOverlaps(lessons);
+    const overlapById = new Map(lessons.map((lesson, index) => [lesson.id, overlapFlags[index]]));
+
     // Group lessons by student ID using Map for efficient lookup
     const studentLessonsMap = new Map();
-    
+
     // Process each lesson and group by student
     for (const lesson of lessons) {
         // Fetch student and tutor data in parallel
@@ -221,7 +245,7 @@ async function generateStudentsLessonsExcel(lessons, fetchStudentData, fetchTuto
 
         const studentKey = lesson.studentId || 'unknown';
         const studentName = student ? `${student.name} ${student.surname}` : 'Unknown';
-        
+
         // Initialize student entry if not exists
         if (!studentLessonsMap.has(studentKey)) {
             studentLessonsMap.set(studentKey, {
@@ -233,7 +257,7 @@ async function generateStudentsLessonsExcel(lessons, fetchStudentData, fetchTuto
         // Parse ISO date strings to Date objects
         const startDate = new Date(lesson.startTime);
         const endDate = new Date(lesson.endTime);
-        
+
         const enrichedLesson = {
             id: lesson.id,
             day: startDate.getDate(),
@@ -243,9 +267,10 @@ async function generateStudentsLessonsExcel(lessons, fetchStudentData, fetchTuto
             startHour: lesson.startTime ? startDate.toTimeString().slice(0, 5) : 'N/A',
             endHour: lesson.endTime ? endDate.toTimeString().slice(0, 5) : 'N/A',
             description: lesson.description || '',
-            duration: lesson.startTime && lesson.endTime 
+            duration: lesson.startTime && lesson.endTime
                 ? ((endDate - startDate) / (1000 * 60 * 60)).toFixed(2)
-                : '0'
+                : '0',
+            hasOverlap: overlapById.get(lesson.id)
         };
 
         studentLessonsMap.get(studentKey).lessons.push(enrichedLesson);
@@ -300,7 +325,10 @@ async function generateStudentsLessonsExcel(lessons, fetchStudentData, fetchTuto
         // Add data rows sorted chronologically by day
         studentData.lessons.sort((a, b) => a.day - b.day);
         studentData.lessons.forEach(lesson => {
-            worksheet.addRow(lesson);
+            const row = worksheet.addRow(lesson);
+            if (lesson.hasOverlap) {
+                fillRow(row, OVERLAP_YELLOW_COLOR);
+            }
         });
     }
 
@@ -473,6 +501,209 @@ function calculateOverlappingHours(lessons) {
     return totalOverlapHours;
 }
 
+/**
+ * Classify each lesson in a list by how much of its own duration overlaps
+ * with the others in that same list.
+ *
+ * For each lesson, every other lesson's overlapping portion is merged into
+ * a set of non-overlapping covered sub-intervals (so a lesson covered by
+ * two others on different parts of its duration isn't double-counted),
+ * then compared against that lesson's own duration:
+ * - 'simultaneous': another lesson has the exact same start AND end time
+ *   (two lessons genuinely "in contemporanea", not just one happening to
+ *   fit inside the other).
+ * - 'full': the covered time adds up to the lesson's entire duration, but
+ *   not via an exact-time match - this lesson is entirely contained
+ *   inside a longer, different one.
+ * - 'partial': some, but not all, of it is covered.
+ * - null: no overlap at all.
+ *
+ * Note 'full'/'partial' is asymmetric - in a pair where one lesson is
+ * fully contained inside a longer one, the short lesson is 'full' while
+ * the long one is only 'partial' (its own duration isn't entirely
+ * covered). 'simultaneous' is symmetric - an exact time match marks both.
+ *
+ * @param {Array} lessons - Array of lesson objects with startTime/endTime
+ * @returns {Array<'simultaneous'|'full'|'partial'|null>} One entry per input lesson, same order
+ *
+ * @example
+ * // Two lessons, both 17:00-18:00 - an exact match, both "simultaneous"
+ * classifyOverlaps([
+ *   { startTime: '2024-09-01T17:00:00', endTime: '2024-09-01T18:00:00' },
+ *   { startTime: '2024-09-01T17:00:00', endTime: '2024-09-01T18:00:00' }
+ * ]);
+ * // Returns: ['simultaneous', 'simultaneous']
+ *
+ * @example
+ * // 17:00-19:00 vs 17:30-18:30 (fully inside the first, but not an exact
+ * // match) - the short one is 'full' (entirely covered), the long one
+ * // only 'partial' (half covered)
+ * classifyOverlaps([
+ *   { startTime: '2024-09-01T17:00:00', endTime: '2024-09-01T19:00:00' },
+ *   { startTime: '2024-09-01T17:30:00', endTime: '2024-09-01T18:30:00' }
+ * ]);
+ * // Returns: ['partial', 'full']
+ */
+function classifyOverlaps(lessons) {
+    return lessons.map((lesson, index) => {
+        const start = new Date(lesson.startTime).getTime();
+        const end = new Date(lesson.endTime).getTime();
+        const durationMs = end - start;
+        if (!(durationMs > 0)) return null;
+
+        // An exact start/end match with another lesson takes priority over
+        // the full/partial coverage check below - it's a stronger, more
+        // specific condition ("in contemporanea") than merely being fully
+        // contained inside a longer, different lesson.
+        const hasExactMatch = lessons.some((other, otherIndex) => {
+            if (otherIndex === index) return false;
+            return new Date(other.startTime).getTime() === start && new Date(other.endTime).getTime() === end;
+        });
+        if (hasExactMatch) return 'simultaneous';
+
+        // Collect the overlapping portion (clamped to this lesson's own
+        // span) contributed by every other lesson.
+        const coveredRanges = [];
+        lessons.forEach((other, otherIndex) => {
+            if (otherIndex === index) return;
+            const otherStart = new Date(other.startTime).getTime();
+            const otherEnd = new Date(other.endTime).getTime();
+            const overlapStart = Math.max(start, otherStart);
+            const overlapEnd = Math.min(end, otherEnd);
+            if (overlapStart < overlapEnd) {
+                coveredRanges.push([overlapStart, overlapEnd]);
+            }
+        });
+
+        if (coveredRanges.length === 0) return null;
+
+        // Merge the covered ranges so overlapping contributions from
+        // multiple other lessons aren't counted twice.
+        coveredRanges.sort((a, b) => a[0] - b[0]);
+        const merged = [coveredRanges[0].slice()];
+        for (let i = 1; i < coveredRanges.length; i++) {
+            const last = merged[merged.length - 1];
+            if (coveredRanges[i][0] <= last[1]) {
+                last[1] = Math.max(last[1], coveredRanges[i][1]);
+            } else {
+                merged.push(coveredRanges[i].slice());
+            }
+        }
+
+        const coveredMs = merged.reduce((sum, [rangeStart, rangeEnd]) => sum + (rangeEnd - rangeStart), 0);
+        return coveredMs >= durationMs ? 'full' : 'partial';
+    });
+}
+
+/**
+ * Flag each lesson that overlaps in time with another lesson sharing
+ * either the same student or the same tutor - the two things that make
+ * two lessons meaningfully "simultaneous":
+ * - Same student, different tutor: the student was in two lessons at once.
+ * - Same tutor, different student: the tutor was teaching two students at
+ *   the exact same time.
+ * Two lessons that just happen to fall at the same clock time with an
+ * unrelated tutor and student are not flagged - that coincidence isn't
+ * what "concomitanza" means here.
+ *
+ * Unlike {@link classifyOverlaps}, this only needs a yes/no answer (used
+ * by generateStudentsLessonsExcel, which highlights any overlap the same
+ * single color), not how much of the lesson is covered.
+ *
+ * @param {Array} lessons - All lessons to cross-check (not pre-grouped)
+ * @returns {Array<boolean>} One entry per input lesson, same order
+ */
+function flagRelatedOverlaps(lessons) {
+    return lessons.map((lesson, index) => {
+        const start = new Date(lesson.startTime).getTime();
+        const end = new Date(lesson.endTime).getTime();
+        if (!(end > start)) return false;
+
+        return lessons.some((other, otherIndex) => {
+            if (otherIndex === index) return false;
+            const sameStudent = lesson.studentId != null && lesson.studentId === other.studentId;
+            const sameTutor = lesson.tutorId != null && lesson.tutorId === other.tutorId;
+            if (!sameStudent && !sameTutor) return false;
+
+            const otherStart = new Date(other.startTime).getTime();
+            const otherEnd = new Date(other.endTime).getTime();
+            return start < otherEnd && otherStart < end;
+        });
+    });
+}
+
+/**
+ * Apply a solid fill color to every cell of a worksheet row - shared by the
+ * overlap highlighting in both generateStudentsLessonsExcel and
+ * generateTutorMonthlyReport.
+ *
+ * @param {ExcelJS.Row} row
+ * @param {string} argbColor
+ */
+function fillRow(row, argbColor) {
+    row.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: argbColor } };
+    });
+}
+
+/**
+ * Draw a single outer border (no internal lines) around a block of
+ * consecutive worksheet rows, spanning columns startCol..endCol - used to
+ * visually group a set of exactly-simultaneous lessons (the orange rows
+ * in generateTutorMonthlyReport) into one box, since the fill color alone
+ * doesn't show that they belong together as a pair/group rather than
+ * being unrelated orange rows next to each other.
+ *
+ * @param {Array<ExcelJS.Row>} rows - Consecutive rows to box, top to bottom
+ * @param {number} startCol - First column (1-based)
+ * @param {number} endCol - Last column (1-based)
+ */
+function applyOuterBorder(rows, startCol, endCol) {
+    const edge = { style: 'medium', color: { argb: 'FF000000' } };
+    rows.forEach((row, rowIndex) => {
+        for (let col = startCol; col <= endCol; col++) {
+            const cell = row.getCell(col);
+            const border = { ...cell.border };
+            if (rowIndex === 0) border.top = edge;
+            if (rowIndex === rows.length - 1) border.bottom = edge;
+            if (col === startCol) border.left = edge;
+            if (col === endCol) border.right = edge;
+            cell.border = border;
+        }
+    });
+}
+
+/**
+ * Add a "Legend" worksheet as the first sheet in a tutor-monthly-report
+ * workbook, explaining the orange/yellow/green row highlights used in
+ * every tutor's detailed lesson tables. Added once per workbook rather
+ * than repeated on every tutor's own sheet.
+ *
+ * @param {ExcelJS.Workbook} workbook
+ */
+function addOverlapLegendSheet(workbook) {
+    const legendSheet = workbook.addWorksheet('Legend');
+
+    legendSheet.columns = [
+        { header: 'Color', key: 'color', width: 12 },
+        { header: 'Meaning', key: 'meaning', width: 90 }
+    ];
+
+    const headerRow = legendSheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF14B8A6' } };
+
+    const addLegendRow = (meaning, color) => {
+        const row = legendSheet.addRow({ color: '', meaning });
+        row.getCell('color').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+        row.getCell('meaning').alignment = { wrapText: true };
+    };
+
+    addLegendRow("Two lessons of the same tutor made at the exact same time (identical start and end) - genuinely \"in contemporanea\".", OVERLAP_ORANGE_COLOR);
+    addLegendRow("This lesson's entire duration overlaps with a longer, different lesson of the same tutor (fully contained inside it, but not an exact time match).", OVERLAP_YELLOW_COLOR);
+    addLegendRow('The longer lesson in the pair above - only part of its own duration is covered by the shorter one.', OVERLAP_GREEN_COLOR);
+}
+
 // ============================================================================
 // Tutor Monthly Statistics Report
 // ============================================================================
@@ -506,7 +737,9 @@ function calculateOverlappingHours(lessons) {
  */
 async function generateTutorMonthlyReport(allLessons, tutors, fetchStudentData, year) {
     const workbook = new ExcelJS.Workbook();
-    
+
+    addOverlapLegendSheet(workbook);
+
     // Create a separate worksheet for each tutor
     for (const tutor of tutors) {
         // Get only this tutor's lessons
@@ -717,12 +950,19 @@ async function generateTutorMonthlyReport(allLessons, tutors, fetchStudentData, 
                 cell.alignment = { vertical: 'middle', horizontal: 'center' };
             });
             
+            // Classify each lesson by how much of it overlaps with another
+            // of this same tutor's lessons that month (they can't teach two
+            // lessons at once, so an overlap here means two different
+            // students at the same time) - index-aligned with monthLessons,
+            // same order Promise.all below preserves.
+            const overlapClassifications = classifyOverlaps(monthLessons);
+
             // Fetch student data and format lesson details
-            const enrichedMonthLessons = await Promise.all(monthLessons.map(async (lesson) => {
+            const enrichedMonthLessons = await Promise.all(monthLessons.map(async (lesson, index) => {
                 const student = lesson.studentId ? await fetchStudentData(lesson.studentId) : null;
                 const startDate = new Date(lesson.startTime);
                 const endDate = new Date(lesson.endTime);
-                
+
                 return {
                     id: lesson.id,
                     day: startDate.getDate(),
@@ -730,21 +970,63 @@ async function generateTutorMonthlyReport(allLessons, tutors, fetchStudentData, 
                     class: student?.studentClass || 'N/A',
                     startHour: lesson.startTime ? startDate.toTimeString().slice(0, 5) : 'N/A',
                     endHour: lesson.endTime ? endDate.toTimeString().slice(0, 5) : 'N/A',
-                    duration: lesson.startTime && lesson.endTime 
+                    duration: lesson.startTime && lesson.endTime
                         ? ((endDate - startDate) / (1000 * 60 * 60)).toFixed(2)
                         : 0,
-                    description: lesson.description || ''
+                    description: lesson.description || '',
+                    // Kept only to pick the row's fill color below - not a
+                    // worksheet column, so addRow() ignores it when writing cells.
+                    overlapStatus: overlapClassifications[index]
                 };
             }));
-            
-            // Sort lessons chronologically by day of month
-            enrichedMonthLessons.sort((a, b) => a.day - b.day);
-            
-            // Populate lesson detail rows
+
+            // Sort lessons chronologically by day, then by start/end time -
+            // the secondary keys keep every exactly-simultaneous group
+            // (identical start AND end) adjacent to each other, which the
+            // outer-border grouping below relies on.
+            enrichedMonthLessons.sort((a, b) =>
+                a.day - b.day || a.startHour.localeCompare(b.startHour) || a.endHour.localeCompare(b.endHour)
+            );
+
+            // Populate lesson detail rows (see the Legend sheet added at
+            // the start of the workbook): orange if this lesson is exactly
+            // simultaneous with another, yellow if it's entirely contained
+            // inside a longer, different one, green if it's that longer
+            // lesson itself (only part of its own duration is covered). No
+            // overlap at all is left unhighlighted. Consecutive orange rows
+            // that share the same day/start/end are also boxed with a
+            // single outer border, since they're one simultaneous group.
+            let simultaneousGroupRows = [];
+            let simultaneousGroupKey = null;
+            const flushSimultaneousGroup = () => {
+                if (simultaneousGroupRows.length > 1) {
+                    applyOuterBorder(simultaneousGroupRows, 1, 8);
+                }
+                simultaneousGroupRows = [];
+                simultaneousGroupKey = null;
+            };
+
             enrichedMonthLessons.forEach(lesson => {
-                worksheet.addRow(lesson);
+                const row = worksheet.addRow(lesson);
+                if (lesson.overlapStatus === 'simultaneous') {
+                    fillRow(row, OVERLAP_ORANGE_COLOR);
+                    const groupKey = `${lesson.day}|${lesson.startHour}|${lesson.endHour}`;
+                    if (groupKey !== simultaneousGroupKey) {
+                        flushSimultaneousGroup();
+                        simultaneousGroupKey = groupKey;
+                    }
+                    simultaneousGroupRows.push(row);
+                } else {
+                    flushSimultaneousGroup();
+                    if (lesson.overlapStatus === 'full') {
+                        fillRow(row, OVERLAP_YELLOW_COLOR);
+                    } else if (lesson.overlapStatus === 'partial') {
+                        fillRow(row, OVERLAP_GREEN_COLOR);
+                    }
+                }
             });
-            
+            flushSimultaneousGroup();
+
             // Add spacing between months
             worksheet.addRow({});
         }
@@ -784,5 +1066,7 @@ module.exports = {
     generateLessonsExcel,
     generateStudentsLessonsExcel,
     generateTutorMonthlyReport,
-    sanitizeSheetName
+    sanitizeSheetName,
+    classifyOverlaps,
+    flagRelatedOverlaps
 };
