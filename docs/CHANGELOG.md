@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.1.0] - 2026-12-02
+
+### Added
+- **Excel reports**: both the students report (`lessons-by-student`) and the tutor monthly report (`tutors-monthly-stats`) now color-code rows where a lesson overlaps with another, computed in `server_utilities/excel.js`. In the students report, a row is highlighted yellow if that lesson overlaps with another sharing either the same student (double-booked across two tutors) or the same tutor (the tutor teaching two different students at once) - checked across the whole month's lessons, so a cross-student overlap through a shared tutor is caught, not just a student overlapping with themselves. In the tutor report, each tutor's per-month detail table distinguishes three cases: orange when two lessons have the exact same start/end time ("in contemporanea", also boxed with a shared outer border), yellow when a lesson is entirely contained inside a longer, different lesson of the same tutor, and green for that longer lesson itself (only part of its own duration is covered) - a merely-partial overlap on its own is the only thing left unhighlighted. A new "Legend" sheet explaining all three colors is added as the first sheet in that workbook. See [03_Nodejs_Frontend.md - Excel Report Endpoints](03_Nodejs_Frontend.md#excel-report-endpoints).
+
+---
+
 ## [3.0.3] - 2026-12-02
 
 ### Fixed

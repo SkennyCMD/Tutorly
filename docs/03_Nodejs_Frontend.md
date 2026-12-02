@@ -1305,6 +1305,10 @@ GET /export/lessons/9/2024
 Response: lessons_september_2024.xlsx (file download)
 ```
 
+**Overlap highlighting (since 3.1.0):** both `lessons-by-student` (`generateStudentsLessonsExcel`) and `tutors-monthly-stats` (`generateTutorMonthlyReport`) now color-code rows where a lesson overlaps with another, computed in `server_utilities/excel.js`:
+- **Students report:** a row is highlighted **yellow** if that lesson overlaps with another sharing either the same student (double-booked across two tutors) or the same tutor (the tutor teaching two different students at once) - checked across the whole month's lessons via `flagRelatedOverlaps`, not just that one student's own sheet, so a cross-student overlap through a shared tutor is caught too. Two lessons that just happen to fall at the same clock time with no shared tutor or student aren't flagged.
+- **Tutor report:** each tutor's per-month detail table uses `classifyOverlaps` to tell apart three cases, since a tutor literally can't be in two places at once: **orange** when two lessons have the exact same start and end time ("in contemporanea"), **yellow** when a lesson is entirely contained inside a longer, different lesson of the same tutor, **green** for that longer lesson itself (only part of its own duration is covered). A merely-partial overlap on its own is the only thing left unhighlighted. Orange rows belonging to the same simultaneous group are also boxed with a shared outer border. A "Legend" sheet is added as the first sheet in the workbook, explaining all three colors.
+
 ---
 
 ## Client-Side JavaScript
