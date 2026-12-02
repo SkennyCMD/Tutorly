@@ -1220,6 +1220,8 @@ These four are the only calendar-note routes Node exposes - there is no plural `
 | PUT | `/api/calendar-notes/:id` | Tutor, blocked for `guest` (`blockGuestApi`) | Update note - creator only, `403` otherwise |
 | DELETE | `/api/calendar-notes/:id` | Tutor, blocked for `guest` (`blockGuestApi`) | Delete note - creator only, `403` otherwise |
 
+**Note creation form (since 3.1.0):** the tutor-assignment checklist in the note modal (`views/calendar.ejs`, populated by `updateAssigneesContainer()` in `calendarScript.js`) already only lists every tutor for STAFF (a GENERIC tutor only ever sees themselves there - see `updateAssigneesContainer()`). For STAFF, a new "Assign to all tutors" checkbox above that list (`toggleAssignAllTutors()`) ticks or unticks every tutor checkbox at once, instead of one by one. Purely a client-side convenience - `POST /api/calendar-notes` above still just reads whichever `tutorIds` end up selected, unchanged.
+
 ---
 
 ### API Endpoints - Availability
