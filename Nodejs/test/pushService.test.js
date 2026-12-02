@@ -22,7 +22,7 @@ jest.mock('../server_utilities/logger', () => ({ logError: jest.fn() }));
 const webpush = require('web-push');
 const { fetchPushSubscriptionsByUser, deletePushSubscriptionByEndpoint } = require('../server_utilities/javaApiService');
 const { logError } = require('../server_utilities/logger');
-const { sendPushToUser } = require('../server_utilities/pushService');
+const { sendPushToUser, stripMarkdown } = require('../server_utilities/pushService');
 
 beforeEach(() => {
     webpush.sendNotification.mockReset();
@@ -134,5 +134,37 @@ describe('sendPushToUser', () => {
         await sendPushToUser(null, { title: 'Hi', body: 'x', url: '/calendar' });
 
         expect(fetchPushSubscriptionsByUser).not.toHaveBeenCalled();
+    });
+});
+
+describe('stripMarkdown', () => {
+    test('strips Markdown syntax (headers, bold) into plain text', () => {
+        expect(stripMarkdown('# Title\nSome **bold** text.')).toBe('Title Some bold text.');
+    });
+
+    test('strips embedded raw HTML tags too, not just Markdown syntax', () => {
+        const result = stripMarkdown('Line one.<br>Line two.<br><b>Bold</b> and <i>italic</i> text.');
+        expect(result).not.toMatch(/[<>]/);
+        expect(result).toBe('Line one. Line two. Bold and italic text.');
+    });
+
+    test('decodes common HTML entities introduced by rendering', () => {
+        expect(stripMarkdown('Terms & conditions > "quoted"')).toBe('Terms & conditions > "quoted"');
+    });
+
+    test('collapses the exact real-world example (mixed Markdown and raw, unclosed HTML) into clean plain text', () => {
+        const source = '# Cena di Natale\nSi comunica che il 16 Dicembre ci sarà la cena di Natale.<br>Ci troveremo alle 20 in Emblema.<br><b>Si prega di comunicare in anticipo il luogo di ritrovo<b><br><BR> <b>Indirizzo:</b><i>Via S. Carlo, 7 Arluno</i>';
+
+        const result = stripMarkdown(source);
+
+        expect(result).not.toMatch(/[<>#*]/);
+        expect(result).toContain('Cena di Natale');
+        expect(result).toContain('Indirizzo:');
+    });
+
+    test('returns an empty string for empty/missing input', () => {
+        expect(stripMarkdown('')).toBe('');
+        expect(stripMarkdown(null)).toBe('');
+        expect(stripMarkdown(undefined)).toBe('');
     });
 });

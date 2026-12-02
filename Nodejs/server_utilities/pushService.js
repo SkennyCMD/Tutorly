@@ -27,6 +27,7 @@
  */
 
 const webpush = require('web-push');
+const { marked } = require('marked');
 const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = require('./config');
 const { fetchPushSubscriptionsByUser, deletePushSubscriptionByEndpoint } = require('./javaApiService');
 const { logError } = require('./logger');
@@ -45,6 +46,40 @@ const MAX_BODY_LENGTH = 500;
 function truncateBody(body) {
     if (typeof body !== 'string' || body.length <= MAX_BODY_LENGTH) return body;
     return `${body.slice(0, MAX_BODY_LENGTH - 1)}…`;
+}
+
+/**
+ * Convert a Markdown string (optionally with embedded raw HTML, as `marked`
+ * allows - e.g. a dashboard note's content) into plain text, for use as a
+ * push notification body. A push notification only ever renders plain text,
+ * so sending the raw source as-is would show the literal syntax (#, **bold**,
+ * <br>, ...) instead of formatted text.
+ *
+ * Renders it to HTML with the same `marked` parser the client uses to
+ * display it, then strips every tag and collapses the remaining whitespace -
+ * this also takes care of any raw HTML embedded in the source, which a
+ * plain regex over the Markdown source alone wouldn't catch.
+ *
+ * @param {string} markdown
+ * @returns {string}
+ *
+ * @example
+ * stripMarkdown('# Title\nSome **bold** text.<br>More on a new line.');
+ * // Returns: 'Title Some bold text. More on a new line.'
+ */
+function stripMarkdown(markdown) {
+    if (!markdown) return '';
+    const html = marked.parse(markdown);
+    return html
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
 }
 
 if (vapidConfigured) {
@@ -107,4 +142,4 @@ async function sendPushToUser(userId, payload) {
     }));
 }
 
-module.exports = { sendPushToUser };
+module.exports = { sendPushToUser, stripMarkdown };

@@ -1,7 +1,24 @@
+// sendPushToUser is mocked so tests can assert exactly who gets notified,
+// without a real VAPID setup or push_subscription lookups - see
+// server_utilities/pushService.js. stripMarkdown is kept real (via
+// requireActual) so the Markdown-stripping test below exercises the actual
+// implementation, not a stub.
+jest.mock('../../server_utilities/pushService', () => ({
+    sendPushToUser: jest.fn(),
+    stripMarkdown: jest.requireActual('../../server_utilities/pushService').stripMarkdown
+}));
+
 const request = require('supertest');
 const app = require('../helpers/testApp');
 const { javaApi } = require('../helpers/javaApi');
 const { loginAsAdmin, loginAsTutor, adminFixture, tutorFixture } = require('../helpers/auth');
+const { sendPushToUser } = require('../../server_utilities/pushService');
+
+// POST /api/dashboard-notes notifies every recipient fire-and-forget, after
+// the HTTP response is already sent - give its promise chain a tick to run.
+function flushMicrotasks() {
+    return new Promise(resolve => setTimeout(resolve, 20));
+}
 
 async function adminAgent(overrides = {}) {
     const agent = request.agent(app);
@@ -14,6 +31,8 @@ async function tutorAgent(overrides = {}) {
     await loginAsTutor(agent, tutorFixture(overrides));
     return agent;
 }
+
+beforeEach(() => sendPushToUser.mockClear());
 
 describe('POST /api/dashboard-notes', () => {
     test('redirects to /adminLogin when not authenticated', async () => {
@@ -59,6 +78,64 @@ describe('POST /api/dashboard-notes', () => {
 
         const res = await agent.post('/api/dashboard-notes').send({ content: 'Reminder', expiresAt: '2026-01-01' });
         expect(res.status).toBe(400);
+    });
+
+    test('notifies every recipient the note was fanned out to (see_dashboard_note)', async () => {
+        const agent = await adminAgent({ id: 1 });
+        javaApi().post('/api/dashboard-notes').reply(201, {
+            id: 10,
+            content: 'Reminder',
+            recipients: [{ id: 4, username: 'tutor.one' }, { id: 7, username: 'tutor.two' }]
+        });
+
+        const res = await agent.post('/api/dashboard-notes').send({ content: 'Reminder', expiresAt: '2026-12-01' });
+        expect(res.status).toBe(201);
+
+        await flushMicrotasks();
+
+        expect(sendPushToUser).toHaveBeenCalledTimes(2);
+        expect(sendPushToUser).toHaveBeenCalledWith(4, expect.objectContaining({
+            body: 'Reminder',
+            url: '/home',
+            tag: 'dashboard-note-10'
+        }));
+        expect(sendPushToUser).toHaveBeenCalledWith(7, expect.objectContaining({
+            body: 'Reminder',
+            url: '/home',
+            tag: 'dashboard-note-10'
+        }));
+    });
+
+    test('strips Markdown/HTML from the push body, since a notification only renders plain text', async () => {
+        const agent = await adminAgent();
+        const markdownContent = '# Cena di Natale\nCi vediamo alle 20.<br><b>Portate il regalo</b>.';
+        javaApi().post('/api/dashboard-notes').reply(201, {
+            id: 12,
+            content: markdownContent,
+            recipients: [{ id: 4, username: 'tutor.one' }]
+        });
+
+        const res = await agent.post('/api/dashboard-notes').send({ content: markdownContent, expiresAt: '2026-12-01' });
+        expect(res.status).toBe(201);
+
+        await flushMicrotasks();
+
+        expect(sendPushToUser).toHaveBeenCalledTimes(1);
+        const [, payload] = sendPushToUser.mock.calls[0];
+        expect(payload.body).not.toMatch(/[<>#]/);
+        expect(payload.body).toBe('Cena di Natale Ci vediamo alle 20. Portate il regalo .');
+    });
+
+    test('does not notify anyone if the note has no recipients', async () => {
+        const agent = await adminAgent();
+        javaApi().post('/api/dashboard-notes').reply(201, { id: 11, content: 'Reminder', recipients: [] });
+
+        const res = await agent.post('/api/dashboard-notes').send({ content: 'Reminder', expiresAt: '2026-12-01' });
+        expect(res.status).toBe(201);
+
+        await flushMicrotasks();
+
+        expect(sendPushToUser).not.toHaveBeenCalled();
     });
 });
 

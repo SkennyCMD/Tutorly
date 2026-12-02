@@ -75,7 +75,7 @@ const { getCalendarDataForRange } = require('../server_utilities/calendarDataSer
 const { buildTutorAvailability, getPendingExceptions } = require('../server_utilities/availabilityDataService');
 
 // Web Push notification sender (VAPID, not Firebase) - see server_utilities/pushService.js
-const { sendPushToUser } = require('../server_utilities/pushService');
+const { sendPushToUser, stripMarkdown } = require('../server_utilities/pushService');
 
 // Daily reminder job (prenotations/notes starting today) - self-initializes on require,
 // see server_utilities/reminderScheduler.js
@@ -372,6 +372,12 @@ app.get('/dashboardNotes', adminSession, isAdmin, async (req, res) => {
  * client-supplied. expiresAt is forwarded as the end of that calendar day
  * (23:59:59), so the note stays active through the whole selected date
  * regardless of what time it is "now".
+ *
+ * Notifications: pushes every recipient the note was fanned out to
+ * (see_dashboard_note - every active STAFF/GENERIC user at publication
+ * time, per DashboardNoteService.createNote), fire-and-forget after the
+ * HTTP response is already sent - see Web Push Notifications in
+ * docs/03_Nodejs_Frontend.md.
  */
 app.post('/api/dashboard-notes', adminSession, isAdmin, async (req, res) => {
     try {
@@ -400,6 +406,29 @@ app.post('/api/dashboard-notes', adminSession, isAdmin, async (req, res) => {
                 if (httpsRes.statusCode === 201) {
                     logSuccess('Dashboard note published successfully', req, { adminId: req.session.adminId });
                     res.status(201).json({ success: true, message: 'Dashboard note published' });
+
+                    // Fire-and-forget: notify every recipient this note was fanned
+                    // out to (see_dashboard_note, populated by the Java service -
+                    // every active STAFF/GENERIC user at publication time). Never
+                    // awaited, so a slow/failed send can't delay or break the
+                    // response above.
+                    try {
+                        const note = JSON.parse(data);
+                        // content is Markdown (can also contain raw HTML, e.g. <br>) -
+                        // a push notification only ever renders plain text, so the
+                        // literal source would otherwise show up unformatted.
+                        const plainTextBody = stripMarkdown(content);
+                        (note.recipients || []).forEach((recipient) => {
+                            sendPushToUser(recipient.id, {
+                                title: `New Dashboard Note by ${req.session.adminUsername}`,
+                                body: plainTextBody,
+                                url: '/home',
+                                tag: `dashboard-note-${note.id}`
+                            });
+                        });
+                    } catch (e) {
+                        logError('Could not parse dashboard note response to notify recipients', req, { error: e.message });
+                    }
                 } else {
                     logError(`Error publishing dashboard note, status: ${httpsRes.statusCode}`, req, { response: data });
                     res.status(httpsRes.statusCode).json({ error: data || 'Failed to publish dashboard note' });
