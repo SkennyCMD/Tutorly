@@ -241,7 +241,12 @@ function mergeServerDataIntoEvents(data) {
         excType: exception.type, // 'present' | 'absent'
         status: exception.status, // 'approved' | 'pending'
         tutorId: exception.tutorId,
-        tutorUsername: exception.tutorUsername || 'Unknown'
+        tutorUsername: exception.tutorUsername || 'Unknown',
+        // An 'absent' exception's own optional early-departure/late-arrival
+        // window (see exceptionChipInfo) - distinct from startTime/endTime
+        // above, which are just this all-day chip's own display span.
+        excStartTime: exception.startTime || null,
+        excEndTime: exception.endTime || null
       });
     });
   }
@@ -818,22 +823,49 @@ function renderDayHeaders() {
 /**
  * Build the label + CSS classes for an exception-day all-day chip (STAFF
  * only - see calendarDataService.js). Green for an approved/pending
- * presence, red for an approved/pending absence; pending requests are drawn
- * lighter/dashed since they're not yet confirmed, consistent with the
- * green/red pending-request styling on the Availability page.
+ * presence - also a late-arrival-only partial absence, since that reads as
+ * "Present from HH:MM" (see exceptionAbsenceNote) - red for every other
+ * absence (plain full-day, early departure, or a mid-day gap). Pending
+ * requests are drawn lighter/dashed since they're not yet confirmed,
+ * consistent with the pending-request styling on the Availability page.
  *
  * @param {Object} exception - An 'exception' event (see mergeServerDataIntoEvents)
  * @returns {{label: string, classes: string}}
  */
+// Describes an 'absent' exception's optional partial-day window the same
+// way the Availability page does (absenceTimeLabel() in availability.js,
+// reusing its own locale keys here rather than duplicating them) -
+// "Absent from 15:00" (early departure), "Present from 11:00" (late
+// arrival), both combined, or '' for a plain full-day absence.
+function exceptionAbsenceNote(exception) {
+  const hasStart = !!exception.excStartTime;
+  const hasEnd = !!exception.excEndTime;
+  if (hasStart && hasEnd) {
+    return t('availability.absentBetween', { start: exception.excStartTime, end: exception.excEndTime });
+  }
+  if (hasStart) return t('availability.absentFromTime', { time: exception.excStartTime });
+  if (hasEnd) return t('availability.presentFromTime', { time: exception.excEndTime });
+  return '';
+}
+
 function exceptionChipInfo(exception) {
   const isPresent = exception.excType === 'present';
   const isPending = exception.status === 'pending';
-  const typeLabel = isPresent ? t('calendar.exceptionPresence') : t('calendar.exceptionAbsence');
+  const absenceNote = isPresent ? '' : exceptionAbsenceNote(exception);
+  const typeLabel = isPresent ? t('calendar.exceptionPresence') : (absenceNote || t('calendar.exceptionAbsence'));
   const label = isPending
     ? t('calendar.exceptionChipPending', { tutor: exception.tutorUsername, type: typeLabel })
     : t('calendar.exceptionChipApproved', { tutor: exception.tutorUsername, type: typeLabel });
 
-  const colorClasses = isPresent
+  // A late-arrival-only partial absence reads as "Present from HH:MM" (see
+  // exceptionAbsenceNote) - green, same as a 'present' exception, since the
+  // chip is now literally saying the tutor is present from that point on.
+  // Every other case (plain full absence, early departure, or a mid-day
+  // gap - all still phrased as "Absent...") stays red.
+  const isLateArrivalOnly = !isPresent && !!exception.excEndTime && !exception.excStartTime;
+  const readsAsPresent = isPresent || isLateArrivalOnly;
+
+  const colorClasses = readsAsPresent
     ? (isPending ? 'bg-green-600/10 border-green-600 text-green-700 dark:text-green-400 border-dashed' : 'bg-green-600/20 border-green-600 text-green-700 dark:text-green-400')
     : (isPending ? 'bg-destructive/10 border-destructive text-destructive border-dashed' : 'bg-destructive/20 border-destructive text-destructive');
 

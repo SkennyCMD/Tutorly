@@ -538,6 +538,28 @@ describe('GET /api/calendar/data', () => {
         expect(res.status).toBe(200);
         expect(res.body.exceptionDays.map(e => e.id).sort()).toEqual([10, 11]);
         expect(res.body.exceptionDays.find(e => e.id === 11).tutorUsername).toBe('other.tutor');
+        // 'present' exception 11's own full presence window is forwarded too
+        // (trimmed to HH:MM), same as a partial absence's early-departure/
+        // late-arrival time would be - see calendarDataService.js.
+        const presentException = res.body.exceptionDays.find(e => e.id === 11);
+        expect(presentException.startTime).toBe('09:00');
+        expect(presentException.endTime).toBe('12:00');
+    });
+
+    test('a partial absence (early departure/late arrival) forwards its time to the calendar', async () => {
+        const agent = await tutorAgent({ id: 1, role: 'STAFF' });
+        javaApi().get('/api/users/1').reply(200, tutorFixture({ id: 1, role: 'STAFF' }));
+        javaApi().get(/^\/api\/prenotations\/date-range/).reply(200, []);
+        javaApi().get(/^\/api\/calendar-notes\/date-range/).reply(200, []);
+        javaApi().get('/api/exception-days').reply(200, [
+            { id: 14, day: '2026-09-03', type: 'absent', status: 'approved', tutorId: 2, startTime: '15:00:00', endTime: null }
+        ]);
+        javaApi().get('/api/users/2').reply(200, tutorFixture({ id: 2, username: 'other.tutor' }));
+
+        const res = await agent.get('/api/calendar/data').query({ start: '2026-09-01T00:00:00', end: '2026-09-07T23:59:59' });
+        expect(res.status).toBe(200);
+        expect(res.body.exceptionDays[0].startTime).toBe('15:00');
+        expect(res.body.exceptionDays[0].endTime).toBeNull();
     });
 
     test('a GENERIC tutor never sees exception days on the calendar, even if some exist', async () => {

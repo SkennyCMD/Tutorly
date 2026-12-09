@@ -144,7 +144,15 @@ async function getCalendarDataForRange({ tutorId, isStaff, isGuest, startTime, e
             type: exception.type,
             status: exception.status,
             tutorId: exception.tutorId,
-            tutorUsername: tutor?.username || 'Unknown'
+            tutorUsername: tutor?.username || 'Unknown',
+            // Only meaningful for an 'absent' exception's optional partial
+            // window (early-departure/late-arrival) - see the Availability
+            // page's own exceptionDays shaping (availabilityDataService.js)
+            // for the same convention. Always null for 'present' (whose own
+            // startTime/endTime are its full presence window, not shown on
+            // this all-day chip) or a plain full-day absence.
+            startTime: exception.startTime ? exception.startTime.slice(0, 5) : null,
+            endTime: exception.endTime ? exception.endTime.slice(0, 5) : null
         };
     }));
 
