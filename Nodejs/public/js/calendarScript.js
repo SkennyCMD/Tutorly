@@ -852,7 +852,13 @@ function exceptionChipInfo(exception) {
   const isPresent = exception.excType === 'present';
   const isPending = exception.status === 'pending';
   const absenceNote = isPresent ? '' : exceptionAbsenceNote(exception);
-  const typeLabel = isPresent ? t('calendar.exceptionPresence') : (absenceNote || t('calendar.exceptionAbsence'));
+  // A 'present' exception's own time range (always set, unlike 'absent's
+  // optional partial one - see calendarDataService.js) wasn't shown on this
+  // chip at all before, unlike the Availability page's own display of it.
+  const presenceTimeRange = isPresent && exception.excStartTime && exception.excEndTime
+    ? ` ${exception.excStartTime}–${exception.excEndTime}`
+    : '';
+  const typeLabel = isPresent ? `${t('calendar.exceptionPresence')}${presenceTimeRange}` : (absenceNote || t('calendar.exceptionAbsence'));
   const label = isPending
     ? t('calendar.exceptionChipPending', { tutor: exception.tutorUsername, type: typeLabel })
     : t('calendar.exceptionChipApproved', { tutor: exception.tutorUsername, type: typeLabel });
