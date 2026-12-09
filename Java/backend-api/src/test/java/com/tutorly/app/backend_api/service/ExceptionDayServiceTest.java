@@ -188,9 +188,59 @@ class ExceptionDayServiceTest {
     }
 
     @Test
-    void createExceptionDay_absentWithTimes_throwsAndDoesNotSave() {
+    void createExceptionDay_absentWithEarlyDepartureTimeOnly_savesWithStartTime() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+        when(exceptionDayRepository.save(any(ExceptionDay.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", LocalTime.of(15, 0), null, 4L);
+        ExceptionDay result = exceptionDayService.createExceptionDay(dto);
+
+        assertThat(result.getType()).isEqualTo("absent");
+        assertThat(result.getStartTime()).isEqualTo(LocalTime.of(15, 0));
+        assertThat(result.getEndTime()).isNull();
+    }
+
+    @Test
+    void createExceptionDay_absentWithLateArrivalTimeOnly_savesWithEndTime() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+        when(exceptionDayRepository.save(any(ExceptionDay.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", null, LocalTime.of(11, 0), 4L);
+        ExceptionDay result = exceptionDayService.createExceptionDay(dto);
+
+        assertThat(result.getType()).isEqualTo("absent");
+        assertThat(result.getStartTime()).isNull();
+        assertThat(result.getEndTime()).isEqualTo(LocalTime.of(11, 0));
+    }
+
+    @Test
+    void createExceptionDay_absentWithBothTimes_savesWithBothTimes() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+        when(exceptionDayRepository.save(any(ExceptionDay.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", LocalTime.of(13, 0), LocalTime.of(14, 0), 4L);
+        ExceptionDay result = exceptionDayService.createExceptionDay(dto);
+
+        assertThat(result.getStartTime()).isEqualTo(LocalTime.of(13, 0));
+        assertThat(result.getEndTime()).isEqualTo(LocalTime.of(14, 0));
+    }
+
+    @Test
+    void createExceptionDay_absentWithBothTimesOutOfOrder_throwsAndDoesNotSave() {
         ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(
-                LocalDate.of(2026, 12, 24), "absent", LocalTime.of(9, 0), LocalTime.of(10, 0), 4L);
+                LocalDate.of(2026, 12, 24), "absent", LocalTime.of(10, 0), LocalTime.of(9, 0), 4L);
 
         assertThatThrownBy(() -> exceptionDayService.createExceptionDay(dto))
                 .isInstanceOf(IllegalArgumentException.class);

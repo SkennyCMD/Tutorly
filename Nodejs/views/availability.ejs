@@ -432,6 +432,33 @@ GENERIC and STAFF only - see GET /availability in src/index.js.
               class="w-full px-3 py-2.5 bg-secondary border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
           </div>
         </div>
+
+        <!-- Absent-only: an optional partial window (early departure and/or
+             late arrival), instead of the whole day - hidden for a 'present'
+             exception, and collapsed behind its own checkbox for 'absent' so
+             a plain full-day absence stays the default, one-click action -
+             see openAddExceptionModal()/toggleExceptionPartialAbsence() in
+             availability.js. -->
+        <div id="exceptionPartialAbsenceSection" class="hidden space-y-3">
+          <div class="flex items-center gap-2">
+            <input type="checkbox" id="exceptionPartialAbsence" onchange="toggleExceptionPartialAbsence()"
+              class="w-4 h-4 rounded border-border text-primary focus:outline-none focus:ring-2 focus:ring-ring">
+            <label for="exceptionPartialAbsence" class="text-sm font-medium text-foreground"><%= t('availability.partialAbsence') %></label>
+          </div>
+          <div id="exceptionPartialAbsenceFields" class="hidden grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-foreground mb-1.5"><%= t('availability.earlyDepartureTime') %></label>
+              <input type="time" id="exceptionEarlyDepartureTime" step="900"
+                class="w-full px-3 py-2.5 bg-secondary border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-foreground mb-1.5"><%= t('availability.lateArrivalTime') %></label>
+              <input type="time" id="exceptionLateArrivalTime" step="900"
+                class="w-full px-3 py-2.5 bg-secondary border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring">
+            </div>
+          </div>
+        </div>
+
         <p class="text-xs text-muted-foreground"><%= t('availability.exceptionSubmitNote') %></p>
         <div class="flex gap-3 pt-2">
           <button type="button" onclick="closeAddExceptionModal()"

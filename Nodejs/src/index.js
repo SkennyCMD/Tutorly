@@ -1558,7 +1558,11 @@ app.delete('/api/availability', tutorSession, isAuthenticated, isStaff, async (r
  * Submit a new exception day request (present or absent) for the logged-in
  * tutor
  * POST /api/exception-days
- * Body: { type, day, startTime, endTime }  (startTime/endTime required only for type 'present')
+ * Body: { type, day, startTime, endTime } - startTime/endTime are required
+ * for type 'present' (the exceptional presence window), and optional for
+ * type 'absent' (an early-departure time, a late-arrival time, or both -
+ * see ExceptionDayService.createExceptionDay on the Java side for the exact
+ * semantics). Omitted/null for a plain full-day absence.
  * GENERIC and STAFF (not GUEST) - tutorId is always the caller's own session
  * userId, never client-supplied, so a tutor can only request an exception for
  * themselves. Always created as "pending" by the Java side - approving/
@@ -1579,8 +1583,8 @@ app.post('/api/exception-days', tutorSession, isAuthenticated, blockGuestApi, as
             tutorId: req.session.userId,
             type,
             day,
-            startTime: type === 'present' ? startTime : null,
-            endTime: type === 'present' ? endTime : null
+            startTime: startTime || null,
+            endTime: endTime || null
         };
 
         logInfo('Submitting new exception day', req, exceptionData);

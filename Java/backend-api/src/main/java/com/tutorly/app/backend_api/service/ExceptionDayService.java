@@ -78,8 +78,11 @@ public class ExceptionDayService {
         if (isPresent && (dto.getStartTime() == null || dto.getEndTime() == null || !dto.getEndTime().isAfter(dto.getStartTime()))) {
             throw new IllegalArgumentException("a 'present' exception requires endTime after startTime");
         }
-        if (!isPresent && (dto.getStartTime() != null || dto.getEndTime() != null)) {
-            throw new IllegalArgumentException("an 'absent' exception cannot have a startTime/endTime");
+        // An 'absent' exception's times are optional - startTime as an early-departure
+        // time, endTime as a late-arrival time, either, both, or neither (a plain
+        // full-day absence). Only validated when both are given, same as 'present'.
+        if (!isPresent && dto.getStartTime() != null && dto.getEndTime() != null && !dto.getEndTime().isAfter(dto.getStartTime())) {
+            throw new IllegalArgumentException("an 'absent' exception's endTime must be after startTime, if both are given");
         }
 
         User tutor = userRepository.findById(dto.getTutorId())

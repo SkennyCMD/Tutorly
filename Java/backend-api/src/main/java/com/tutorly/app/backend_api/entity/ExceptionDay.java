@@ -12,10 +12,13 @@ import java.time.LocalTime;
  *
  * <p>Submitted by the tutor and reviewed by a STAFF member ({@code status}: pending,
  * refused, or approved). A 'present' exception requires both {@code startTime}/
- * {@code endTime}; an 'absent' one requires neither - enforced at the database level
- * by {@code times_match_type} in {@code Database/init.sql} and mirrored here by convention
- * rather than a Bean Validation constraint, consistent with other check-constrained
- * columns in this codebase (e.g. {@code Pack.checked}).</p>
+ * {@code endTime}. An 'absent' one leaves both null for a plain full-day absence,
+ * or sets one or both for a partial absence - {@code startTime} as an early-departure
+ * time (absent from then until end of day) and/or {@code endTime} as a late-arrival
+ * time (absent until then) - enforced at the database level by {@code times_match_type}
+ * in {@code Database/init.sql} and mirrored here by convention rather than a Bean
+ * Validation constraint, consistent with other check-constrained columns in this
+ * codebase (e.g. {@code Pack.checked}).</p>
  *
  * <p>Database Mapping:
  * <ul>
@@ -54,13 +57,17 @@ public class ExceptionDay {
     private String type;
 
     /**
-     * Required when type = "present", must be null when type = "absent".
+     * Required when type = "present" (the presence window's start). When
+     * type = "absent", optional: set as an early-departure time (absent from
+     * here until end of day), or left null for a full-day absence.
      */
     @Column(name = "start_time")
     private LocalTime startTime;
 
     /**
-     * Required when type = "present", must be null when type = "absent".
+     * Required when type = "present" (the presence window's end). When
+     * type = "absent", optional: set as a late-arrival time (absent until
+     * here), or left null for a full-day absence.
      */
     @Column(name = "end_time")
     private LocalTime endTime;

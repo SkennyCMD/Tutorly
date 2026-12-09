@@ -171,9 +171,12 @@ CREATE TABLE exception_day(
 	FOREIGN KEY (id_staff) REFERENCES app_user(id)
 		ON DELETE SET NULL,
 	
+	-- 'present' requires both times (the exceptional presence window). 'absent'
+	-- allows either, both, or neither: an early-departure time, a late-arrival
+	-- time, both (a mid-day gap), or neither (a plain full-day absence).
 	CONSTRAINT times_match_type CHECK (
     		(type = 'present' AND start_time IS NOT NULL AND end_time IS NOT NULL) OR
-    		(type = 'absent'  AND start_time IS NULL     AND end_time IS NULL)
+    		(type = 'absent')
 	),
     	CONSTRAINT end_after_start
         	CHECK (end_time > start_time)

@@ -246,6 +246,30 @@ describe('POST /api/exception-days', () => {
         expect(forwardedBody).toEqual({ tutorId: 1, type: 'absent', day: '2026-12-24', startTime: null, endTime: null });
     });
 
+    test('a GENERIC tutor can submit a partial absence with an early-departure time only', async () => {
+        const agent = await tutorAgent({ id: 1, role: 'GENERIC' });
+        let forwardedBody;
+        javaApi().post('/api/exception-days', body => { forwardedBody = body; return true; })
+            .reply(201, (uri, body) => ({ id: 22, status: 'pending', ...body }));
+
+        const res = await agent.post('/api/exception-days').send({ type: 'absent', day: '2026-12-24', startTime: '15:00' });
+
+        expect(res.status).toBe(201);
+        expect(forwardedBody).toEqual({ tutorId: 1, type: 'absent', day: '2026-12-24', startTime: '15:00', endTime: null });
+    });
+
+    test('a GENERIC tutor can submit a partial absence with a late-arrival time only', async () => {
+        const agent = await tutorAgent({ id: 1, role: 'GENERIC' });
+        let forwardedBody;
+        javaApi().post('/api/exception-days', body => { forwardedBody = body; return true; })
+            .reply(201, (uri, body) => ({ id: 23, status: 'pending', ...body }));
+
+        const res = await agent.post('/api/exception-days').send({ type: 'absent', day: '2026-12-24', endTime: '11:00' });
+
+        expect(res.status).toBe(201);
+        expect(forwardedBody).toEqual({ tutorId: 1, type: 'absent', day: '2026-12-24', startTime: null, endTime: '11:00' });
+    });
+
     test('a STAFF tutor can submit a present exception for themselves', async () => {
         const agent = await tutorAgent({ id: 1, role: 'STAFF' });
         let forwardedBody;
