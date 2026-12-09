@@ -56,10 +56,11 @@ public class ExceptionDayService {
      * <p>An exception only makes sense relative to the tutor's regular weekly
      * {@link Availability} on that date's day of the week: an "absent" one
      * requires at least one existing slot that day (there's nothing to be
-     * absent <em>from</em> otherwise), while a "present" one requires its
-     * time range to fall entirely outside every existing slot that day (if it
-     * overlapped one, it would just be their regular schedule, not an
-     * exception to it).</p>
+     * absent <em>from</em> otherwise), and if it also specifies a partial
+     * early-departure/late-arrival time, that time must fall strictly inside
+     * one of those slots. A "present" one requires its time range to fall
+     * entirely outside every existing slot that day (if it overlapped one, it
+     * would just be their regular schedule, not an exception to it).</p>
      *
      * @param dto The exception data to create
      * @return The created exception (status "pending")
@@ -101,6 +102,23 @@ public class ExceptionDayService {
         } else if (dayAvailability.isEmpty()) {
             throw new IllegalArgumentException(
                     "An 'absent' exception can only be requested for a day the tutor is normally available");
+        } else {
+            // A partial absence's time only makes sense relative to the tutor's
+            // actual regular hours that day - strictly inside some slot's own
+            // start/end. Otherwise an "early departure" at a time before the
+            // slot even starts (or at/after its end) isn't actually early, and
+            // a "late arrival" at/before the slot's start or after it's already
+            // over isn't actually late.
+            if (dto.getStartTime() != null && dayAvailability.stream().noneMatch(slot ->
+                    dto.getStartTime().isAfter(slot.getStartTime()) && dto.getStartTime().isBefore(slot.getEndTime()))) {
+                throw new IllegalArgumentException(
+                        "The early-departure time must fall within the tutor's regular availability on that day");
+            }
+            if (dto.getEndTime() != null && dayAvailability.stream().noneMatch(slot ->
+                    dto.getEndTime().isAfter(slot.getStartTime()) && dto.getEndTime().isBefore(slot.getEndTime()))) {
+                throw new IllegalArgumentException(
+                        "The late-arrival time must fall within the tutor's regular availability on that day");
+            }
         }
 
         ExceptionDay exceptionDay = new ExceptionDay(dto.getDay(), dto.getType(), dto.getStartTime(), dto.getEndTime(), tutor);

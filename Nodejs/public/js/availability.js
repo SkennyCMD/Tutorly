@@ -137,8 +137,8 @@ function renderTutorDays() {
     dayDates.forEach(date => {
         const jsDay = date.getDay();
         tutors.forEach(tutor => {
-            const { isException, absenceNote, slots } = effectiveSlotsForDate(tutor, date);
-            if (slots.length) dayToEntries[jsDay].push({ tutor, slots, isException, absenceNote });
+            const { slots } = effectiveSlotsForDate(tutor, date);
+            if (slots.length) dayToEntries[jsDay].push({ tutor, slots });
         });
     });
 
@@ -166,18 +166,34 @@ function renderTutorDays() {
             : '';
         const countBadge = isGeneric ? '' : `<span class="text-xs font-normal text-muted-foreground">${t('availability.availableCount', { count: entries.length })}</span>`;
         const emptyText = isGeneric ? t('availability.absent') : t('availability.noTutorsAvailable');
-        return `<article class="rounded-xl border border-border bg-card p-4"><h3 class="mb-3 flex items-center justify-between text-sm font-semibold"><span>${weekdayNames[jsDay]} <span class="font-normal text-muted-foreground">${dateLabel}</span></span>${countBadge}</h3>${entries.length ? `<ul class="space-y-2 ${scrollClasses}">${entries.map(({ tutor, slots, isException, absenceNote }) => {
-            // A partial absence (early departure/late arrival) is still an
-            // exception day - labeled with its specific note instead of the
+        return `<article class="rounded-xl border border-border bg-card p-4"><h3 class="mb-3 flex items-center justify-between text-sm font-semibold"><span>${weekdayNames[jsDay]} <span class="font-normal text-muted-foreground">${dateLabel}</span></span>${countBadge}</h3>${entries.length ? `<ul class="space-y-2 ${scrollClasses}">${entries.map(({ tutor, slots }) => {
+            // A day can mix regular and exception slots (e.g. a regular
+            // afternoon slot alongside an exceptional morning presence), so
+            // each slot gets its own label/color here instead of one for
+            // the whole tutor - a partial absence (early departure/late
+            // arrival) is labeled with its specific note instead of the
             // generic "Exception" text, and in the absence color (red)
             // rather than the presence one (amber), same distinction
             // scheduleMarkup() makes for the week view.
-            const isPartialAbsence = isException && !!absenceNote;
-            const exceptionLabel = isPartialAbsence ? absenceNote : t('availability.exception');
-            const exceptionColorVar = isPartialAbsence ? '--color-destructive' : '--color-note';
-            const timesText = slots.map(slot => `${timeLabel(slot.start)} ${toWord} ${timeLabel(slot.end)}`).join(` ${andWord} `) + (isException ? ` (${exceptionLabel})` : '');
+            const slotNote = slot => {
+                if (!slot.isException) return '';
+                const isPartialAbsence = !!slot.absenceNote;
+                return isPartialAbsence ? slot.absenceNote : t('availability.exception');
+            };
+            const timesText = slots.map(slot => {
+                const base = `${timeLabel(slot.start)} ${toWord} ${timeLabel(slot.end)}`;
+                const note = slotNote(slot);
+                return note ? `${base} (${note})` : base;
+            }).join(` ${andWord} `);
             const ariaLabel = t('availability.ariaViewDay', { name: tutor.name, times: timesText });
-            return `<li><button type="button" class="tutor-card flex w-full items-center gap-3 rounded-lg border border-transparent p-2 text-left transition hover:bg-secondary" data-tutor="${tutor.id}" aria-pressed="${tutor.id === selectedTutorId}" aria-label="${ariaLabel}"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style="background-color: rgb(var(${getTutorColorVar(tutor.id)}) / 0.15); color: rgb(var(${getTutorColorVar(tutor.id)}))">${tutor.initials}</span><span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${tutor.name}</span><span class="block truncate text-xs text-muted-foreground">${slots.map(slot => `${timeLabel(slot.start)}–${timeLabel(slot.end)}`).join(' · ')}${isException ? ` · <span style="color: rgb(var(${exceptionColorVar}))">${exceptionLabel}</span>` : ''}</span></span></button></li>`;
+            const slotTexts = slots.map(slot => {
+                const base = `${timeLabel(slot.start)}–${timeLabel(slot.end)}`;
+                const note = slotNote(slot);
+                if (!note) return base;
+                const colorVar = slot.absenceNote ? '--color-destructive' : '--color-note';
+                return `${base} · <span style="color: rgb(var(${colorVar}))">${note}</span>`;
+            });
+            return `<li><button type="button" class="tutor-card flex w-full items-center gap-3 rounded-lg border border-transparent p-2 text-left transition hover:bg-secondary" data-tutor="${tutor.id}" aria-pressed="${tutor.id === selectedTutorId}" aria-label="${ariaLabel}"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold" style="background-color: rgb(var(${getTutorColorVar(tutor.id)}) / 0.15); color: rgb(var(${getTutorColorVar(tutor.id)}))">${tutor.initials}</span><span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${tutor.name}</span><span class="block truncate text-xs text-muted-foreground">${slotTexts.join(' · ')}</span></span></button></li>`;
         }).join('')}</ul>` : `<p class="py-2 text-sm text-muted-foreground">${emptyText}</p>`}</article>`;
     }).join('');
 
@@ -205,45 +221,51 @@ function renderTutorList() {
 }
 
 // Resolves what a tutor's schedule actually looks like on one specific date:
-// an approved exception for that exact date (if any) fully overrides the
-// regular weekly schedule - "present" swaps in the exception's own time
-// range instead; "absent" clears the whole day, unless it has a partial
-// early-departure/late-arrival window, in which case only that window is
-// subtracted from the day's regular slots (see subtractAbsenceWindow).
+// an approved exception for that exact date (if any) applies on top of the
+// regular weekly schedule, not in place of it - "present" adds the
+// exception's own time range alongside the day's regular slots (they never
+// overlap, enforced server-side, so e.g. a regular afternoon slot and an
+// exceptional morning presence both show up the same day); "absent" clears
+// the whole day, unless it has a partial early-departure/late-arrival
+// window, in which case only that window is subtracted from the regular
+// slots (see subtractAbsenceWindow). Each returned slot carries its own
+// `isException`/`absenceNote`/`exceptionId` rather than one flag for the
+// whole day, since a 'present' day can mix regular and exception slots.
 // Shared by both the week view (scheduleMarkup) and the day cards
 // (renderTutorDays), so they always agree on the same week's data.
 function effectiveSlotsForDate(tutor, date) {
     const exception = tutor.exceptions[dateKey(date)];
-    if (exception) {
-        // The slot's own `id` stays null - an exception override has no
-        // availability row behind it to edit, unlike a regular slot below.
-        // exceptionId is the exception_day row itself, used to delete it
-        // (STAFF only - see scheduleMarkup).
-        if (exception.type === 'present') {
-            return {
-                isException: true,
-                isAbsentException: false,
-                exceptionId: exception.id,
-                absenceNote: '',
-                slots: [{ id: null, start: exception.startTime, end: exception.endTime }]
-            };
-        }
+    // The slot's own `id` stays null for an exception override - it has no
+    // availability row behind it to edit, unlike a regular slot. exceptionId
+    // is the exception_day row itself, used to delete it (STAFF only - see
+    // scheduleMarkup).
+    const regularSlots = (tutor.days[date.getDay()] || []).map(slot => (
+        { id: slot.id, start: slot.start, end: slot.end, isException: false, absenceNote: '', exceptionId: null }
+    ));
 
-        const hasPartialWindow = !!(exception.startTime || exception.endTime);
-        const regularSlots = tutor.days[date.getDay()] || [];
-        const remainingSlots = hasPartialWindow
-            ? subtractAbsenceWindow(regularSlots, exception.startTime, exception.endTime)
-            : [];
-
-        return {
-            isException: true,
-            isAbsentException: remainingSlots.length === 0,
-            exceptionId: exception.id,
-            absenceNote: hasPartialWindow ? absenceTimeLabel(exception) : '',
-            slots: remainingSlots.map(slot => ({ id: null, start: slot.start, end: slot.end }))
-        };
+    if (!exception) {
+        return { isAbsentException: false, exceptionId: null, absenceNote: '', slots: regularSlots };
     }
-    return { isException: false, isAbsentException: false, exceptionId: null, absenceNote: '', slots: tutor.days[date.getDay()] || [] };
+
+    if (exception.type === 'present') {
+        const exceptionSlot = {
+            id: null, start: exception.startTime, end: exception.endTime,
+            isException: true, absenceNote: '', exceptionId: exception.id
+        };
+        const slots = [...regularSlots, exceptionSlot].sort((a, b) => a.start.localeCompare(b.start));
+        return { isAbsentException: false, exceptionId: exception.id, absenceNote: '', slots };
+    }
+
+    const hasPartialWindow = !!(exception.startTime || exception.endTime);
+    const note = hasPartialWindow ? absenceTimeLabel(exception) : '';
+    const remainingSlots = hasPartialWindow
+        ? subtractAbsenceWindow(regularSlots, exception.startTime, exception.endTime)
+        : [];
+    const slots = remainingSlots.map(slot => (
+        { id: null, start: slot.start, end: slot.end, isException: true, absenceNote: note, exceptionId: exception.id }
+    ));
+
+    return { isAbsentException: slots.length === 0, exceptionId: exception.id, absenceNote: note, slots };
 }
 
 // Renders one day's cell for a tutor in the week view - always styled/labeled
@@ -260,7 +282,7 @@ function exceptionDeleteButton(exceptionId) {
 }
 
 function scheduleMarkup(tutor, date) {
-    const { isException, isAbsentException, exceptionId, absenceNote, slots } = effectiveSlotsForDate(tutor, date);
+    const { isAbsentException, exceptionId, absenceNote, slots } = effectiveSlotsForDate(tutor, date);
 
     if (isAbsentException) {
         const note = absenceNote ? ` · ${absenceNote}` : '';
@@ -271,41 +293,44 @@ function scheduleMarkup(tutor, date) {
         return `<p class="mt-3 text-xs text-muted-foreground">${t('availability.unavailable')}</p>`;
     }
 
-    // A partial absence (early departure/late arrival) still overrides the
-    // day like any other exception, but its remaining slot(s) are genuinely
-    // available time - greened, same as a 'present' exception's own color on
-    // the Calendar page (calendarScript.js's exceptionChipInfo), rather than
-    // the red "exception-absent" styling, which would misleadingly read as
-    // unavailable for a window that's actually still free. Only the (red)
-    // full-day-absence block above keeps the destructive color - there's
-    // nothing available to green-highlight there.
-    const isPartialAbsence = isException && !!absenceNote;
-    const blockClass = isPartialAbsence
-        ? 'border-l-[3px] border-green-600 bg-green-600/10 text-green-700 dark:text-green-400'
-        : (isException ? 'exception-block exception-present' : 'availability-block');
-    // The absence note itself (e.g. "Absent from 15:00") stays red even
-    // though the block around it is green - the remaining time is available,
-    // but this specific text is still calling out an absence, same red the
-    // day cards (renderTutorDays) already use for it.
-    const label = isException
-        ? (isPartialAbsence ? ` · <span class="text-destructive">${absenceNote}</span>` : ` · ${t('availability.exception')}`)
-        : '';
     // Only a regular weekly slot can be edited/deleted here (an exception
     // override has no availability row behind it), and only for STAFF, who
     // are the only ones who can create one in the first place (see
     // openAddAvailabilityModal). This only decides whether to show the
     // affordance - the real enforcement is server-side on PUT/DELETE
     // /api/availability/:id.
-    const isEditable = !isException && window.userRole === 'STAFF';
     const isoWeekDay = date.getDay() === 0 ? 7 : date.getDay();
 
     return `<div class="mt-3 space-y-2">${slots.map(slot => {
+        // A partial absence (early departure/late arrival) still overrides
+        // its slot like any other exception, but the remaining time is
+        // genuinely available - greened, same as a 'present' exception's own
+        // color on the Calendar page (calendarScript.js's exceptionChipInfo),
+        // rather than the red "exception-absent" styling, which would
+        // misleadingly read as unavailable for a window that's actually
+        // still free. Only the (red) full-day-absence block above keeps the
+        // destructive color - there's nothing available to green-highlight
+        // there. A day can mix regular and exception slots (e.g. a regular
+        // afternoon slot alongside an exceptional morning presence), so this
+        // is decided per slot, not once for the whole day.
+        const isPartialAbsence = slot.isException && !!slot.absenceNote;
+        const blockClass = isPartialAbsence
+            ? 'border-l-[3px] border-green-600 bg-green-600/10 text-green-700 dark:text-green-400'
+            : (slot.isException ? 'exception-block exception-present' : 'availability-block');
+        // The absence note itself (e.g. "Absent from 15:00") stays red even
+        // though the block around it is green - the remaining time is available,
+        // but this specific text is still calling out an absence, same red the
+        // day cards (renderTutorDays) already use for it.
+        const label = slot.isException
+            ? (isPartialAbsence ? ` · <span class="text-destructive">${slot.absenceNote}</span>` : ` · ${t('availability.exception')}`)
+            : '';
+        const isEditable = !slot.isException && window.userRole === 'STAFF';
         const clickableClass = isEditable ? ' cursor-pointer hover:opacity-80 transition' : '';
         const clickableAttrs = isEditable
             ? ` role="button" tabindex="0" data-availability-id="${slot.id}" data-week-day="${isoWeekDay}" data-start-time="${slot.start}" data-end-time="${slot.end}" data-tutor-name="${tutor.name}" onclick="openEditAvailabilityModal(this)"`
             : '';
-        const timeRow = isException
-            ? `<div class="flex items-center justify-between gap-1"><span class="block">${timeLabel(slot.start)} – ${timeLabel(slot.end)}</span>${exceptionDeleteButton(exceptionId)}</div>`
+        const timeRow = slot.isException
+            ? `<div class="flex items-center justify-between gap-1"><span class="block">${timeLabel(slot.start)} – ${timeLabel(slot.end)}</span>${exceptionDeleteButton(slot.exceptionId)}</div>`
             : `<span class="block">${timeLabel(slot.start)} – ${timeLabel(slot.end)}</span>`;
         return `<div class="${blockClass}${clickableClass} rounded-md px-2 py-2 text-xs font-medium"${clickableAttrs}>${timeRow}<span class="mt-0.5 block text-[10px] opacity-70">${slot.start}–${slot.end}${label}</span></div>`;
     }).join('')}</div>`;

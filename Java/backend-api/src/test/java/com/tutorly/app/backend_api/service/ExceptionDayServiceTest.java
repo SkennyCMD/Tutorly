@@ -248,6 +248,90 @@ class ExceptionDayServiceTest {
     }
 
     @Test
+    void createExceptionDay_absentWithEarlyDepartureBeforeSlotStart_throwsAndDoesNotSave() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+
+        // 08:00 is before the slot even starts - not actually an "early departure"
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", LocalTime.of(8, 0), null, 4L);
+
+        assertThatThrownBy(() -> exceptionDayService.createExceptionDay(dto))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(exceptionDayRepository, never()).save(any());
+    }
+
+    @Test
+    void createExceptionDay_absentWithEarlyDepartureAtSlotEnd_throwsAndDoesNotSave() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+
+        // 18:00 is exactly the slot's normal end - not actually "early"
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", LocalTime.of(18, 0), null, 4L);
+
+        assertThatThrownBy(() -> exceptionDayService.createExceptionDay(dto))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(exceptionDayRepository, never()).save(any());
+    }
+
+    @Test
+    void createExceptionDay_absentWithLateArrivalAtSlotStart_throwsAndDoesNotSave() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+
+        // 09:00 is exactly the slot's normal start - not actually "late"
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", null, LocalTime.of(9, 0), 4L);
+
+        assertThatThrownBy(() -> exceptionDayService.createExceptionDay(dto))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(exceptionDayRepository, never()).save(any());
+    }
+
+    @Test
+    void createExceptionDay_absentWithLateArrivalAfterSlotEnd_throwsAndDoesNotSave() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(18, 0), tutor)));
+
+        // 19:00 is after the slot is already over - nothing left to arrive for
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", null, LocalTime.of(19, 0), 4L);
+
+        assertThatThrownBy(() -> exceptionDayService.createExceptionDay(dto))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(exceptionDayRepository, never()).save(any());
+    }
+
+    @Test
+    void createExceptionDay_absentWithEarlyDepartureWithinEitherOfTwoSlots_isValid() {
+        LocalDate day = LocalDate.of(2026, 12, 24);
+        int weekDay = day.getDayOfWeek().getValue();
+        when(userRepository.findById(4L)).thenReturn(Optional.of(tutor));
+        // Two separate slots that day, with a gap between them
+        when(availabilityRepository.findByTutor_IdAndWeekDay(4L, weekDay))
+                .thenReturn(List.of(
+                        new Availability(weekDay, LocalTime.of(9, 0), LocalTime.of(12, 0), tutor),
+                        new Availability(weekDay, LocalTime.of(14, 0), LocalTime.of(18, 0), tutor)
+                ));
+        when(exceptionDayRepository.save(any(ExceptionDay.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // 11:00 falls within the first slot only - still valid
+        ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(day, "absent", LocalTime.of(11, 0), null, 4L);
+        ExceptionDay result = exceptionDayService.createExceptionDay(dto);
+
+        assertThat(result.getStartTime()).isEqualTo(LocalTime.of(11, 0));
+    }
+
+    @Test
     void createExceptionDay_tutorNotFound_throwsAndDoesNotSave() {
         when(userRepository.findById(99L)).thenReturn(Optional.empty());
         ExceptionDayCreateDTO dto = new ExceptionDayCreateDTO(LocalDate.of(2026, 12, 24), "absent", null, null, 99L);
