@@ -1298,7 +1298,9 @@ A one-off deviation from a tutor's regular `Availability` for a specific date, s
   "tutorId": 4
 }
 ```
-`type` is `'present'` or `'absent'`. A `'present'` exception requires `startTime`/`endTime` (and must fall entirely outside the tutor's regular availability on that weekday); an `'absent'` one must have neither, and the tutor must normally be available that weekday - there's nothing to be absent *from* otherwise.
+`type` is `'present'` or `'absent'`. A `'present'` exception requires `startTime`/`endTime` (and must fall entirely outside the tutor's regular availability on that weekday); the tutor must normally be available that weekday either way - there's nothing to be absent *from*, or to add an exceptional presence relative to, otherwise.
+
+**Partial absence (since 3.2.0):** an `'absent'` exception's `startTime`/`endTime` are optional, not forbidden - `startTime` as an early-departure time (absent from then until end of day), `endTime` as a late-arrival time (absent until then), both (a mid-day gap), or neither (a plain full-day absence). When given, a time must fall *strictly inside* one of the tutor's regular availability slots that day (whichever one, if there's more than one) - an early-departure time at or before a slot's end, or before it even starts, isn't actually "early"; a late-arrival time at or before a slot's start, or after it's already over, isn't actually "late". Validated in `ExceptionDayService.createExceptionDay`, enforced at the database level by the (now relaxed) `times_match_type` constraint - see [06_Database_Migrations.md - Manual SQL: relax `exception_day.times_match_type` for partial absences](06_Database_Migrations.md#manual-sql-relax-exception_daytimes_match_type-for-partial-absences).
 
 **Example Request Body (PUT .../approve or .../refuse) - with DTO:**
 ```json

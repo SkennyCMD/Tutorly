@@ -19,6 +19,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.0] - 2026-12-09
+
+### Added
+- **Partial absences (early departure / late arrival)**: an `'absent'` exception day can now have an optional early-departure time, late-arrival time, both, or neither (a plain full-day absence), instead of always being a plain full-day absence. A time, when given, must fall strictly inside one of the tutor's regular availability slots that day - validated server-side in `ExceptionDayService.createExceptionDay`. The Availability page's "Add Absence" modal gained an "Early departure or late arrival" checkbox revealing the two optional time fields; the week view and day cards now show the resulting remaining available time in green (it's genuinely free time) with a red note ("Absent from HH:MM" / "Present from HH:MM" / "Absent HH:MM–HH:MM") instead of simply marking the whole day unavailable. **Requires relaxing the `exception_day.times_match_type` CHECK constraint on any database bootstrapped before this version** - see [06_Database_Migrations.md - Manual SQL: relax `exception_day.times_match_type` for partial absences](06_Database_Migrations.md#manual-sql-relax-exception_daytimes_match_type-for-partial-absences).
+- **Exceptional presence no longer hides the day's regular slots**: an approved `'present'` exception now shows up *alongside* the tutor's regular availability that day instead of replacing it outright (e.g. a regular afternoon slot plus an exceptional morning presence both appear, merged and sorted) - a `'present'` exception is only ever valid outside the tutor's regular hours, so the two never actually overlap.
+- **Calendar page exception chips now show time detail**: the all-day chip for an exception day showed only a generic "Presence"/"Absence" label before; it now includes the specific time - a `'present'` exception's own range, or a partial absence's note, same wording as the Availability page. A late-arrival-only partial absence (reading as "Present from HH:MM") is colored green like a presence, rather than red like every other absence case.
+
+---
+
 ## [3.1.0] - 2026-12-02
 
 ### Added

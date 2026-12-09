@@ -327,6 +327,24 @@ No application restart needed afterward, and no backfill step - widening a colum
 
 ---
 
+### Manual SQL: relax `exception_day.times_match_type` for partial absences
+
+**⚠️ Not a checked-in script, and NOT picked up by `ddl-auto=update` - CHECK constraints are never managed by Hibernate at all**, not even for a fresh table (unlike `pack.checked` above, where the gap was Hibernate's own column-mapping default). `exception_day`'s `times_match_type` constraint originally required an `'absent'` exception to have both `start_time`/`end_time` `NULL` (3.2.0 added support for a partial absence - an early-departure and/or late-arrival time - see [01_Java_Backend_API.md - ExceptionDay](01_Java_Backend_API.md#exceptionday)). On any database bootstrapped before 3.2.0, the old constraint is still in effect regardless of the Java code change, so submitting a partial absence fails outright with a Postgres constraint-violation error, caught by `GlobalExceptionHandler`'s catch-all and surfaced as a generic `500 Internal Server Error`.
+
+**What to run** (idempotent - safe to run even if the constraint is already relaxed):
+```sql
+ALTER TABLE exception_day DROP CONSTRAINT times_match_type;
+ALTER TABLE exception_day ADD CONSTRAINT times_match_type CHECK (
+    (type = 'present' AND start_time IS NOT NULL AND end_time IS NOT NULL) OR
+    (type = 'absent')
+);
+```
+No application restart needed afterward, and no backfill step - this only widens what the constraint allows; every existing row already satisfies it.
+
+**If you're setting up a fresh database:** not needed - `Database/init.sql` already has the relaxed constraint.
+
+---
+
 ## Creating New Migrations
 
 When creating a new migration script:
